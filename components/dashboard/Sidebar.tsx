@@ -9,6 +9,7 @@ import {
   Settings,
   ShieldAlert,
   Search,
+  Archive,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -56,6 +57,11 @@ export default function Sidebar({
       name: "Audit Member",
       href: "/dashboard/manager/audit",
       icon: Search,
+    },
+    {
+      name: "Arsip Eks-Member",
+      href: "/dashboard/manager/past-members",
+      icon: Archive,
     },
   ];
 

@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { Search, Filter } from "lucide-react";
+import { Search, AlertTriangle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import {
+  formatMatchedByLabel,
+  formatPastMemberStatusLabel,
+  type ApplicationPastMemberBadge,
+} from "@/lib/pastMembers";
 
 type ApplicationProps = {
   _id: string;
@@ -27,6 +32,7 @@ type ApplicationProps = {
   claimedBy?: {
     name: string;
   };
+  pastMember?: ApplicationPastMemberBadge | null;
 };
 
 export default function ApplicationTable({ applications }: { applications: ApplicationProps[] }) {
@@ -35,14 +41,20 @@ export default function ApplicationTable({ applications }: { applications: Appli
 
   const filteredApplications = useMemo(() => {
     return applications.filter((app) => {
-      // Pencarian berdasarkan nama pelamar atau nama lowongan
-      const matchesSearch = 
-        app.applicant.name.toLowerCase().includes(search.toLowerCase()) || 
+      // Pencarian berdasarkan nama pelamar, Discord ID, atau nama lowongan
+      const matchesSearch =
+        app.applicant.name.toLowerCase().includes(search.toLowerCase()) ||
+        app.applicant.discordId.toLowerCase().includes(search.toLowerCase()) ||
         app.lowonganTitle.toLowerCase().includes(search.toLowerCase());
-      
-      // Filter berdasarkan status
-      const matchesStatus = statusFilter === "All" || app.status === statusFilter;
-      
+
+      // Filter berdasarkan status atau eks-member
+      const matchesStatus =
+        statusFilter === "All"
+          ? true
+          : statusFilter === "PastMember"
+            ? Boolean(app.pastMember?.found)
+            : app.status === statusFilter;
+
       return matchesSearch && matchesStatus;
     });
   }, [applications, search, statusFilter]);
@@ -101,6 +113,14 @@ export default function ApplicationTable({ applications }: { applications: Appli
           >
             Rejected
           </Button>
+          <Button
+            variant={statusFilter === "PastMember" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setStatusFilter("PastMember")}
+            className="rounded-full bg-amber-100 text-amber-900 hover:bg-amber-200 border-amber-300"
+          >
+            Eks-Member
+          </Button>
         </div>
       </div>
 
@@ -123,8 +143,27 @@ export default function ApplicationTable({ applications }: { applications: Appli
                 filteredApplications.map((app) => (
                   <TableRow key={app._id}>
                     <TableCell className="font-medium">
-                      <div className="flex flex-col">
-                        <span>{app.applicant.name}</span>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{app.applicant.name}</span>
+                          {app.pastMember?.found && (
+                            <Badge
+                              variant="outline"
+                              className={
+                                app.pastMember.hrFlag === "BLACKLIST" ||
+                                app.pastMember.lastPenaltyPoints >= 30
+                                  ? "bg-red-100 text-red-800 border-red-300 text-[10px] py-0 px-1.5 gap-1"
+                                  : "bg-amber-100 text-amber-900 border-amber-300 text-[10px] py-0 px-1.5 gap-1"
+                              }
+                              title={`Cocok via ${app.pastMember.matchedBy.map(formatMatchedByLabel).join(", ")} | Status: ${formatPastMemberStatusLabel(app.pastMember.status)} | Tunggakan: ${app.pastMember.lastPenaltyPoints} poin`}
+                            >
+                              <AlertTriangle className="size-3" />
+                              {app.pastMember.hrFlag === "BLACKLIST"
+                                ? "Eks-Member (Blacklist)"
+                                : `Eks-Member (${formatPastMemberStatusLabel(app.pastMember.status)})`}
+                            </Badge>
+                          )}
+                        </div>
                         <span className="text-xs text-muted-foreground">{app.applicant.discordId}</span>
                       </div>
                     </TableCell>

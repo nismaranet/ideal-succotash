@@ -21,10 +21,19 @@ import {
   HandHeart,
   MessagesSquare,
   Shield,
+  AlertTriangle,
+  History,
 } from "lucide-react";
 import { BackButton } from "@/components/BackButton";
+import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import {
+  formatExitReasonLabel,
+  formatMatchedByLabel,
+  formatPastMemberStatusLabel,
+  type PastMemberMatch,
+} from "@/lib/pastMembers";
 
 
 export default function LamaranDetailPage() {
@@ -160,6 +169,131 @@ export default function LamaranDetailPage() {
           Detail Lamaran: {data.applicant.name}
         </h1>
       </div>
+
+      {/* Peringatan Riwayat Eks-Member (Khusus Manager/HR) */}
+      {isManager &&
+        Array.isArray(data.pastMemberMatches) &&
+        data.pastMemberMatches.length > 0 && (
+          <div className="space-y-3">
+            {(data.pastMemberMatches as PastMemberMatch[]).map((match) => {
+              const pm = match.record;
+              const isHighRisk =
+                pm.hrFlag === "BLACKLIST" || pm.summary.lastPenaltyPoints >= 30;
+              return (
+                <Card
+                  key={pm._id}
+                  className={
+                    isHighRisk
+                      ? "border-red-300 bg-red-50/70 shadow-sm"
+                      : "border-amber-300 bg-amber-50/70 shadow-sm"
+                  }
+                >
+                  <CardHeader className="pb-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle
+                          className={`mt-0.5 size-5 shrink-0 ${
+                            isHighRisk ? "text-red-600" : "text-amber-600"
+                          }`}
+                        />
+                        <div>
+                          <CardTitle className="text-base">
+                            Pelamar Terdeteksi Pernah Terdaftar di Nismara Transport
+                          </CardTitle>
+                          <CardDescription className="text-foreground/80 mt-0.5">
+                            Cocok melalui:{" "}
+                            <strong>
+                              {match.matchedBy.map(formatMatchedByLabel).join(", ")}
+                            </strong>{" "}
+                            | Nama sebelumnya: <strong>{pm.name}</strong>
+                            {pm.truckyName ? ` (${pm.truckyName})` : ""}
+                          </CardDescription>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className="bg-background">
+                          {formatPastMemberStatusLabel(pm.status)}
+                        </Badge>
+                        {pm.hrFlag === "BLACKLIST" && (
+                          <Badge variant="destructive">Blacklist HR</Badge>
+                        )}
+                        {pm.hrFlag === "WATCH" && (
+                          <Badge className="bg-amber-600 text-white hover:bg-amber-600">
+                            Pantau HR
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg border bg-background p-3">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Alasan Keluar</p>
+                        <p className="font-semibold mt-0.5">
+                          {formatExitReasonLabel(pm.lastExitReason)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Keluar Terakhir</p>
+                        <p className="font-semibold mt-0.5">
+                          {pm.lastLeftAt
+                            ? new Date(pm.lastLeftAt).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                                timeZone: "Asia/Jakarta",
+                              })
+                            : "-"}
+                          {pm.timesLeft > 1 ? ` (${pm.timesLeft}x keluar)` : ""}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Riwayat Trip & Jarak</p>
+                        <p className="font-semibold mt-0.5">
+                          {pm.summary.completedJobs.toLocaleString("id-ID")} trip (
+                          {Math.round(pm.summary.totalDistanceKm).toLocaleString("id-ID")} km)
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Tunggakan Penalti Terakhir</p>
+                        <p
+                          className={`font-bold mt-0.5 ${
+                            pm.summary.lastPenaltyPoints > 0
+                              ? "text-red-600"
+                              : "text-emerald-600"
+                          }`}
+                        >
+                          {pm.summary.lastPenaltyPoints.toLocaleString("id-ID")} Poin
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        <span>Discord ID: <strong className="text-foreground">{pm.discordId}</strong></span>
+                        {pm.truckyId && <span>Trucky ID: <strong className="text-foreground">{pm.truckyId}</strong></span>}
+                        {pm.steamId && <span>Steam ID: <strong className="text-foreground">{pm.steamId}</strong></span>}
+                      </div>
+                      <Button variant="outline" size="sm" className="h-7 text-xs bg-background" asChild>
+                        <Link href={`/dashboard/manager/audit/${pm.discordId}`}>
+                          <History className="mr-1.5 size-3.5" />
+                          Lihat Audit Lengkap
+                        </Link>
+                      </Button>
+                    </div>
+
+                    {pm.hrNote && (
+                      <div className="rounded-md border border-border bg-background/90 px-3 py-2 text-xs">
+                        <span className="font-semibold text-foreground">Catatan HR: </span>
+                        <span className="text-muted-foreground">{pm.hrNote}</span>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Kolom Info Kiri */}

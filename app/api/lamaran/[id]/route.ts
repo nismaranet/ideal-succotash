@@ -3,8 +3,13 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/mongoose";
 import { Application } from "@/models/Application";
+import {
+  extractApplicantIdentifiers,
+  findPastMemberMatches,
+} from "@/lib/pastMembers";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function GET(
   req: Request,
@@ -33,13 +38,33 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      data: {
-        ...application,
-        discordGuildId: process.env.DISCORD_GUILD_ID 
-      } 
-    });
+    let pastMemberMatches: Awaited<ReturnType<typeof findPastMemberMatches>> = [];
+    let extractedIdentifiers = null;
+
+    if (isManager) {
+      extractedIdentifiers = extractApplicantIdentifiers(application.answers);
+      pastMemberMatches = await findPastMemberMatches({
+        discordId: application.applicant?.discordId,
+        truckyId: extractedIdentifiers.truckyId,
+        truckyName: extractedIdentifiers.truckyName,
+        steamId: extractedIdentifiers.steamId,
+        truckersmpId: extractedIdentifiers.truckersmpId,
+      });
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          ...application,
+          discordGuildId: process.env.DISCORD_GUILD_ID,
+          ...(isManager
+            ? { pastMemberMatches, extractedIdentifiers }
+            : {}),
+        },
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (error: any) {
     console.error("GET Lamaran Error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

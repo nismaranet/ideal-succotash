@@ -20,15 +20,26 @@ import {
   Award,
   TrendingUp,
   AlertCircle,
+  AlertTriangle,
+  Archive,
   FileText,
   History,
 } from "lucide-react";
 import dbConnect from "@/lib/mongoose";
 import { Application } from "@/models/Application";
+import {
+  findPastMemberMatches,
+  formatExitReasonLabel,
+  formatMatchedByLabel,
+  formatPastMemberStatusLabel,
+} from "@/lib/pastMembers";
 
 export const metadata = {
   title: "Audit Users",
 };
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 async function getDiscordMember(discordId: string) {
   try {
@@ -120,12 +131,13 @@ export default async function AuditUserPage({
   const resolvedParams = await params;
   const discordId = resolvedParams.discordId;
 
-  const [discordMember, allRoles, nismaraData, lamaranHistory] =
+  const [discordMember, allRoles, nismaraData, lamaranHistory, pastMemberMatches] =
     await Promise.all([
       getDiscordMember(discordId),
       getDiscordRoles(),
       getNismaraTransportUser(discordId),
       getLamaranHistory(discordId),
+      findPastMemberMatches({ discordId }),
     ]);
 
   // Map role by ID untuk mencari nama dan warna
@@ -233,6 +245,202 @@ export default async function AuditUserPage({
 
         {/* Nismara Transport Profile Card */}
         <div className="md:col-span-2 space-y-6">
+          {/* Arsip Eks-Member (Riwayat Lampau dari koleksi pastmembers) */}
+          {pastMemberMatches.length > 0 && (
+            <div className="space-y-4">
+              {pastMemberMatches.map((match) => {
+                const pm = match.record;
+                const isHighRisk =
+                  pm.hrFlag === "BLACKLIST" || pm.summary.lastPenaltyPoints >= 30;
+                return (
+                  <Card
+                    key={pm._id}
+                    className={
+                      isHighRisk
+                        ? "border-red-300 bg-red-50/50 shadow-sm"
+                        : "border-amber-300 bg-amber-50/50 shadow-sm"
+                    }
+                  >
+                    <CardHeader className="pb-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <CardTitle className="flex items-center gap-2 text-lg">
+                            {isHighRisk ? (
+                              <AlertTriangle className="h-5 w-5 text-red-600" />
+                            ) : (
+                              <Archive className="h-5 w-5 text-amber-600" />
+                            )}
+                            Arsip Eks-Member (Riwayat Lampau)
+                          </CardTitle>
+                          <CardDescription className="mt-1 text-foreground/80">
+                            Cocok via{" "}
+                            <strong>
+                              {match.matchedBy.map(formatMatchedByLabel).join(", ")}
+                            </strong>{" "}
+                            | Nama tercatat: <strong>{pm.name}</strong>
+                            {pm.truckyName ? ` (${pm.truckyName})` : ""}
+                          </CardDescription>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Badge variant="outline" className="bg-background">
+                            {formatPastMemberStatusLabel(pm.status)}
+                          </Badge>
+                          {pm.hrFlag === "BLACKLIST" && (
+                            <Badge variant="destructive">Blacklist HR</Badge>
+                          )}
+                          {pm.hrFlag === "WATCH" && (
+                            <Badge className="bg-amber-600 text-white hover:bg-amber-600">
+                              Pantau HR
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      {/* Identitas tersimpan */}
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 rounded-lg border bg-background p-3 text-xs">
+                        <div>
+                          <span className="text-muted-foreground block">Discord ID</span>
+                          <span className="font-mono font-semibold">{pm.discordId}</span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block">Trucky ID</span>
+                          <span className="font-mono font-semibold">
+                            {pm.truckyId || "-"}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block">Steam ID64</span>
+                          <span className="font-mono font-semibold">
+                            {pm.steamId || "-"}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block">TruckersMP ID</span>
+                          <span className="font-mono font-semibold">
+                            {pm.truckersmpId || "-"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Ringkasan performa & penalti saat keluar */}
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 rounded-lg border bg-background p-3 text-xs">
+                        <div>
+                          <span className="text-muted-foreground block">Alasan Keluar</span>
+                          <span className="font-semibold text-sm">
+                            {formatExitReasonLabel(pm.lastExitReason)}
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground mt-0.5">
+                            {pm.lastLeftAt
+                              ? new Date(pm.lastLeftAt).toLocaleDateString("id-ID", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                  timeZone: "Asia/Jakarta",
+                                })
+                              : "-"}{" "}
+                            ({pm.timesLeft}x keluar)
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block">Total Trip & Jarak</span>
+                          <span className="font-semibold text-sm">
+                            {pm.summary.completedJobs.toLocaleString("id-ID")} trip
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground mt-0.5">
+                            {Math.round(pm.summary.totalDistanceKm).toLocaleString("id-ID")} km
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block">Tunggakan Penalti</span>
+                          <span
+                            className={`font-bold text-sm ${
+                              pm.summary.lastPenaltyPoints > 0
+                                ? "text-red-600"
+                                : "text-emerald-600"
+                            }`}
+                          >
+                            {pm.summary.lastPenaltyPoints.toLocaleString("id-ID")} Poin
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground mt-0.5">
+                            Masuk {pm.summary.totalPenaltyAdded} | Lunas{" "}
+                            {pm.summary.totalPenaltyRemoved}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block">Saldo NC & Cuti</span>
+                          <span className="font-semibold text-sm">
+                            {pm.summary.lastBalanceNC.toLocaleString("id-ID", {
+                              maximumFractionDigits: 0,
+                            })}{" "}
+                            NC
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground mt-0.5">
+                            Cuti: {pm.summary.totalLeaveCount}x | Armada:{" "}
+                            {pm.summary.ownedFleetsCount}
+                          </span>
+                        </div>
+                      </div>
+
+                      {pm.hrNote && (
+                        <div className="rounded-lg border bg-background p-3 text-xs">
+                          <span className="font-semibold">Catatan HR: </span>
+                          <span className="text-muted-foreground">{pm.hrNote}</span>
+                        </div>
+                      )}
+
+                      {/* Kronologi kejadian */}
+                      {pm.events.length > 0 && (
+                        <div className="space-y-2">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            Kronologi Riwayat ({pm.events.length})
+                          </h4>
+                          <div className="space-y-1.5">
+                            {[...pm.events].reverse().slice(0, 8).map((ev, idx) => (
+                              <div
+                                key={idx}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2 text-xs"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <Badge variant="outline" className="text-[10px]">
+                                    {ev.type}
+                                  </Badge>
+                                  <span className="font-medium">
+                                    {ev.note ||
+                                      (ev.reason
+                                        ? formatExitReasonLabel(ev.reason)
+                                        : ev.type)}
+                                  </span>
+                                  {ev.actorName && (
+                                    <span className="text-muted-foreground">
+                                      oleh {ev.actorName}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-muted-foreground">
+                                  {ev.occurredAt
+                                    ? new Date(ev.occurredAt).toLocaleString("id-ID", {
+                                        day: "numeric",
+                                        month: "short",
+                                        year: "numeric",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                        timeZone: "Asia/Jakarta",
+                                      }) + " WIB"
+                                    : "-"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
           <Card className="shadow-sm">
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-lg">
