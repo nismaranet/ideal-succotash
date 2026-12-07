@@ -13,20 +13,33 @@ export default function CreateLowonganPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [discordRoles, setDiscordRoles] = useState<any[]>([]);
+  const [manageableScopes, setManageableScopes] = useState<string[]>([]);
+  const [accessScope, setAccessScope] = useState<"general" | "storing">("general");
 
   useEffect(() => {
-    const fetchRoles = async () => {
+    const fetchMeta = async () => {
       try {
-        const res = await fetch("/api/discord/roles");
-        if (res.ok) {
-          const json = await res.json();
+        const [rolesRes, accessRes] = await Promise.all([
+          fetch("/api/discord/roles", { cache: "no-store" }),
+          fetch("/api/recruitment/access", { cache: "no-store" }),
+        ]);
+        if (rolesRes.ok) {
+          const json = await rolesRes.json();
           setDiscordRoles(json.data || []);
         }
+        if (accessRes.ok) {
+          const accJson = await accessRes.json();
+          const scopes: string[] = accJson?.access?.manageableLowonganScopes || [];
+          setManageableScopes(scopes);
+          if (scopes.length === 1 && scopes[0] === "storing") {
+            setAccessScope("storing");
+          }
+        }
       } catch (err) {
-        console.error("Failed to fetch discord roles", err);
+        console.error("Failed to fetch recruiter metadata", err);
       }
     };
-    fetchRoles();
+    fetchMeta();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -35,7 +48,10 @@ export default function CreateLowonganPage() {
     setError(null);
 
     const formData = new FormData(e.currentTarget);
-    const data = Object.fromEntries(formData.entries());
+    const data = {
+      ...Object.fromEntries(formData.entries()),
+      accessScope,
+    };
 
     try {
       const res = await fetch("/api/lowongan", {
@@ -77,6 +93,33 @@ export default function CreateLowonganPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Ruang Lingkup Pengelola Lowongan */}
+          <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-2">
+            <Label htmlFor="accessScope">Ruang Lingkup Pengelola Lowongan</Label>
+            {manageableScopes.length > 1 ? (
+              <select
+                id="accessScope"
+                value={accessScope}
+                onChange={(e) =>
+                  setAccessScope(e.target.value === "storing" ? "storing" : "general")
+                }
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="general">Umum (Dikelola Manager Nismara Group)</option>
+                <option value="storing">Khusus Divisi Storing Unit (Head/Staff Storing &amp; Owner)</option>
+              </select>
+            ) : (
+              <p className="text-sm font-semibold text-foreground">
+                {accessScope === "storing"
+                  ? "Khusus Divisi Storing Unit (Hanya dikelola Head/Staff Storing & Owner)"
+                  : "Umum (Dikelola Manager Nismara Group & Owner)"}
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Menentukan tim mana yang bisa meninjau lamaran dan mengakses tiket interview Discord untuk lowongan ini.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-2">
               <Label htmlFor="title">
@@ -129,9 +172,12 @@ export default function CreateLowonganPage() {
                 name="division"
                 list="divisionList"
                 required
+                defaultValue={accessScope === "storing" ? "Divisi Storing Unit" : ""}
+                key={`div-${accessScope}`}
                 placeholder="Pilih atau ketik divisi baru..."
               />
               <datalist id="divisionList">
+                <option value="Divisi Storing Unit" />
                 <option value="Nismara Transport" />
                 <option value="Nismara Airlines" />
                 <option value="Nismara Racing" />

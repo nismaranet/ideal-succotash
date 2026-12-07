@@ -19,30 +19,40 @@ export default function EditLowonganPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<any>(null);
   const [discordRoles, setDiscordRoles] = useState<any[]>([]);
+  const [manageableScopes, setManageableScopes] = useState<string[]>([]);
+  const [accessScope, setAccessScope] = useState<"general" | "storing">("general");
 
   useEffect(() => {
-    const fetchRoles = async () => {
+    const fetchMeta = async () => {
       try {
-        const res = await fetch("/api/discord/roles");
-        if (res.ok) {
-          const json = await res.json();
+        const [rolesRes, accessRes] = await Promise.all([
+          fetch("/api/discord/roles", { cache: "no-store" }),
+          fetch("/api/recruitment/access", { cache: "no-store" }),
+        ]);
+        if (rolesRes.ok) {
+          const json = await rolesRes.json();
           setDiscordRoles(json.data || []);
         }
+        if (accessRes.ok) {
+          const accJson = await accessRes.json();
+          setManageableScopes(accJson?.access?.manageableLowonganScopes || []);
+        }
       } catch (err) {
-        console.error("Failed to fetch discord roles", err);
+        console.error("Failed to fetch metadata", err);
       }
     };
-    fetchRoles();
+    fetchMeta();
   }, []);
 
   useEffect(() => {
-    fetch(`/api/lowongan/${id}`)
+    fetch(`/api/lowongan/${id}?manage=1`, { cache: "no-store" })
       .then((res) => {
-        if (!res.ok) throw new Error("Gagal mengambil data lowongan");
+        if (!res.ok) throw new Error("Anda tidak memiliki izin atau lowongan tidak ditemukan");
         return res.json();
       })
       .then((json) => {
         setData(json);
+        setAccessScope(json?.accessScope === "storing" ? "storing" : "general");
       })
       .catch((err) => {
         setError(err.message);
@@ -58,7 +68,10 @@ export default function EditLowonganPage() {
     setError(null);
 
     const formData = new FormData(e.currentTarget);
-    const updatedData = Object.fromEntries(formData.entries());
+    const updatedData = {
+      ...Object.fromEntries(formData.entries()),
+      accessScope,
+    };
 
     try {
       const res = await fetch(`/api/lowongan/${id}`, {
@@ -121,6 +134,29 @@ export default function EditLowonganPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
+          <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-2">
+            <Label htmlFor="accessScope">Ruang Lingkup Pengelola Lowongan</Label>
+            {manageableScopes.length > 1 ? (
+              <select
+                id="accessScope"
+                value={accessScope}
+                onChange={(e) =>
+                  setAccessScope(e.target.value === "storing" ? "storing" : "general")
+                }
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="general">Umum (Dikelola Manager Nismara Group)</option>
+                <option value="storing">Khusus Divisi Storing Unit (Head/Staff Storing &amp; Owner)</option>
+              </select>
+            ) : (
+              <p className="text-sm font-semibold text-foreground">
+                {accessScope === "storing"
+                  ? "Khusus Divisi Storing Unit (Hanya dikelola Head/Staff Storing & Owner)"
+                  : "Umum (Dikelola Manager Nismara Group & Owner)"}
+              </p>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-2">
               <Label htmlFor="title">
@@ -177,6 +213,7 @@ export default function EditLowonganPage() {
                 placeholder="Pilih atau ketik divisi baru..."
               />
               <datalist id="divisionList">
+                <option value="Divisi Storing Unit" />
                 <option value="Nismara Transport" />
                 <option value="Nismara Airlines" />
                 <option value="Nismara Racing" />

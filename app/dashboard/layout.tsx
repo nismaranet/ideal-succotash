@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import Sidebar from "@/components/dashboard/Sidebar";
 import Header from "@/components/dashboard/Header";
+import { getRecruitmentAccess, toRecruitmentNavAccess } from "@/lib/recruitmentAuth";
 
 export const metadata = {
   title: {
@@ -22,12 +23,18 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
+  const access = await getRecruitmentAccess(
+    session.user.discordId ? String(session.user.discordId) : null,
+    session.user.role
+  );
+  const navAccess = toRecruitmentNavAccess(access);
+
   return (
     <div className="min-h-screen bg-muted/20">
-      <Sidebar role={session.user.role} />
+      <Sidebar role={session.user.role} navAccess={navAccess} />
 
       <div className="lg:pl-64">
-        <Header user={session.user} />
+        <Header user={session.user} navAccess={navAccess} />
 
         <main className="py-6 sm:py-10">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

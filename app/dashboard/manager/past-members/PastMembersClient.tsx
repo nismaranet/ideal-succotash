@@ -23,7 +23,7 @@ import {
   formatExitReasonLabel,
   formatPastMemberStatusLabel,
   type SerializedPastMember,
-} from "@/lib/pastMembers";
+} from "@/lib/pastMembersShared";
 
 interface StatsProps {
   total: number;

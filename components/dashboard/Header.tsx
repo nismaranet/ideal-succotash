@@ -20,11 +20,13 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import Sidebar from "@/components/dashboard/Sidebar";
+import type { RecruitmentNavAccess } from "@/lib/recruitmentAuth";
 import { signOut } from "next-auth/react";
 import { useState } from "react";
 
 export default function Header({
   user,
+  navAccess,
 }: {
   user?: {
     name?: string | null;
@@ -32,6 +34,7 @@ export default function Header({
     email?: string | null;
     role?: string;
   };
+  navAccess?: RecruitmentNavAccess;
 }) {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
@@ -64,6 +67,7 @@ export default function Header({
           <SheetTitle className="sr-only">Menu Navigasi</SheetTitle>
           <Sidebar
             role={user?.role}
+            navAccess={navAccess}
             className="flex relative w-full"
             onNavigate={() => setIsOpen(false)}
           />

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import clientPromise from "@/lib/mongodb";
 import { serializePastMember } from "@/lib/pastMembers";
+import { getRecruitmentAccess } from "@/lib/recruitmentAuth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,11 +15,15 @@ function escapeRegex(str: string) {
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (
-      !session?.user ||
-      (session.user.role !== "manager" && session.user.role !== "admin")
-    ) {
+    if (!session?.user?.discordId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const access = await getRecruitmentAccess(
+      String(session.user.discordId),
+      session.user.role
+    );
+    if (!access.canAccessGeneralAdmin) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const url = new URL(req.url);

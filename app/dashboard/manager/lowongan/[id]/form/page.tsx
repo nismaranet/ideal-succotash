@@ -47,9 +47,9 @@ export default function FormBuilderPage() {
   const [fields, setFields] = useState<FormField[]>([]);
 
   useEffect(() => {
-    fetch(`/api/lowongan/${id}`)
+    fetch(`/api/lowongan/${id}?manage=1`, { cache: "no-store" })
       .then((res) => {
-        if (!res.ok) throw new Error("Gagal mengambil data lowongan");
+        if (!res.ok) throw new Error("Anda tidak memiliki izin atau lowongan tidak ditemukan");
         return res.json();
       })
       .then((json) => {

@@ -4,6 +4,10 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/mongoose";
 import { Application } from "@/models/Application";
 import { Lowongan } from "@/models/Lowongan";
+import {
+  getSharedWebConfigMeta,
+  normalizeLowonganScope,
+} from "@/lib/recruitmentAuth";
 
 export async function POST(req: Request) {
   try {
@@ -72,15 +76,74 @@ export async function POST(req: Request) {
       .substring(0, 100);
 
     let discordChannelId = undefined;
+    const lowonganScope = normalizeLowonganScope((lowongan as any).accessScope);
+    const sharedMeta = await getSharedWebConfigMeta();
 
     // Integrasi Discord: Buat Channel Interview
     if (
       process.env.DISCORD_BOT_TOKEN &&
       process.env.DISCORD_GUILD_ID &&
-      process.env.DISCORD_REGISTER_CATEGORY_ID &&
-      process.env.DISCORD_MANAGER_ROLE_ID
+      (process.env.DISCORD_REGISTER_CATEGORY_ID || sharedMeta.storingTicketCategoryId)
     ) {
       try {
+        const overwrites: Array<{ id: string; type: number; allow?: string; deny?: string }> = [
+          {
+            id: process.env.DISCORD_GUILD_ID, // @everyone
+            type: 0,
+            deny: "1024", // Deny VIEW_CHANNEL
+          },
+        ];
+
+        if (lowonganScope === "storing") {
+          // Divisi Storing: HANYA pelamar + 2 Web Owner + Role Head & Staff Storing (tanpa managerRoleId umum!)
+          const allowedUserIds = Array.from(
+            new Set([String(session.user.discordId), ...sharedMeta.ownerDiscordIds].filter(Boolean))
+          );
+          for (const uid of allowedUserIds) {
+            overwrites.push({ id: uid, type: 1, allow: "1024" });
+          }
+
+          const storingRoleIds = Array.from(
+            new Set(
+              [
+                sharedMeta.storingRoleIds.headRoleId,
+                sharedMeta.storingRoleIds.staffRoleId,
+                lowongan.targetRoleId,
+              ].filter((r): r is string => Boolean(r && String(r).trim()))
+            )
+          );
+          for (const rid of storingRoleIds) {
+            overwrites.push({ id: rid, type: 0, allow: "1024" });
+          }
+        } else {
+          // Lowongan umum Nismara Group
+          overwrites.push({
+            id: String(session.user.discordId),
+            type: 1,
+            allow: "1024",
+          });
+          if (process.env.DISCORD_MANAGER_ROLE_ID) {
+            overwrites.push({
+              id: process.env.DISCORD_MANAGER_ROLE_ID,
+              type: 0,
+              allow: "1024",
+            });
+          }
+          if (
+            lowongan.targetRoleId &&
+            lowongan.targetRoleId !== process.env.DISCORD_MANAGER_ROLE_ID
+          ) {
+            overwrites.push({
+              id: lowongan.targetRoleId,
+              type: 0,
+              allow: "1024",
+            });
+          }
+        }
+
+        const parentCategoryId =
+          process.env.DISCORD_REGISTER_CATEGORY_ID || sharedMeta.storingTicketCategoryId;
+
         const discordRes = await fetch(
           `https://discord.com/api/v10/guilds/${process.env.DISCORD_GUILD_ID}/channels`,
           {
@@ -92,34 +155,8 @@ export async function POST(req: Request) {
             body: JSON.stringify({
               name: channelName,
               type: 0, // 0 = GUILD_TEXT
-              parent_id: process.env.DISCORD_REGISTER_CATEGORY_ID,
-              permission_overwrites: [
-                {
-                  id: process.env.DISCORD_GUILD_ID, // ID @everyone sama dengan Guild ID
-                  type: 0, // Role
-                  deny: "1024", // Deny VIEW_CHANNEL
-                },
-                {
-                  id: session.user.discordId,
-                  type: 1, // Member
-                  allow: "1024", // Allow VIEW_CHANNEL
-                },
-                {
-                  id: process.env.DISCORD_MANAGER_ROLE_ID,
-                  type: 0, // Role
-                  allow: "1024", // Allow VIEW_CHANNEL
-                },
-                // Tambahkan akses untuk targetRoleId secara eksplisit jika disetel dan berbeda dengan manager role
-                ...(lowongan.targetRoleId && lowongan.targetRoleId !== process.env.DISCORD_MANAGER_ROLE_ID
-                  ? [
-                      {
-                        id: lowongan.targetRoleId,
-                        type: 0, // Role
-                        allow: "1024", // Allow VIEW_CHANNEL
-                      },
-                    ]
-                  : []),
-              ],
+              parent_id: parentCategoryId,
+              permission_overwrites: overwrites,
             }),
           }
         );
@@ -154,6 +191,14 @@ export async function POST(req: Request) {
     if (discordChannelId && process.env.DISCORD_BOT_TOKEN) {
       try {
         const appUrl = `${process.env.NEXTAUTH_URL}/dashboard/lamaran/${application._id}`;
+        const mentionTarget =
+          lowonganScope === "storing"
+            ? [sharedMeta.storingRoleIds.headRoleId, sharedMeta.storingRoleIds.staffRoleId]
+                .filter(Boolean)
+                .map((r) => `<@&${r}>`)
+                .join(" / ") || "Tim Rekrutmen Divisi Storing"
+            : `<@&${lowongan.targetRoleId || process.env.DISCORD_MANAGER_ROLE_ID}>`;
+
         await fetch(
           `https://discord.com/api/v10/channels/${discordChannelId}/messages`,
           {
@@ -163,7 +208,7 @@ export async function POST(req: Request) {
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-              content: `Halo <@${session.user.discordId}>, terima kasih telah mendaftar! Mohon tunggu kehadiran <@&${lowongan.targetRoleId || process.env.DISCORD_MANAGER_ROLE_ID}> untuk merespon lamaran Anda.`,
+              content: `Halo <@${session.user.discordId}>, terima kasih telah mendaftar! Mohon tunggu kehadiran ${mentionTarget} untuk merespon lamaran Anda.`,
               embeds: [
                 {
                   title: `Pendaftaran Baru: ${lowongan.title}`,
@@ -178,7 +223,10 @@ export async function POST(req: Request) {
                     {
                       type: 2,
                       style: 5, // Link
-                      label: "Buka Lamaran (Manager Only)",
+                      label:
+                        lowonganScope === "storing"
+                          ? "Buka Lamaran (Tim Storing)"
+                          : "Buka Lamaran (Manager Only)",
                       url: appUrl
                     }
                   ]
