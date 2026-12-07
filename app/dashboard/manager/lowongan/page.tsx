@@ -29,7 +29,7 @@ export default function KelolaLowonganPage() {
   const [filterDivision, setFilterDivision] = useState("");
 
   useEffect(() => {
-    fetch("/api/lowongan")
+    fetch("/api/lowongan?manage=1", { cache: "no-store" })
       .then((res) => {
         if (!res.ok) throw new Error("Gagal mengambil data");
         return res.json();
@@ -110,6 +110,7 @@ export default function KelolaLowonganPage() {
             onChange={(e) => setFilterDivision(e.target.value)}
           >
             <option value="">Semua Divisi</option>
+            <option value="Divisi Storing Unit">Divisi Storing Unit</option>
             <option value="Nismara Transport">Nismara Transport</option>
             <option value="Nismara Airlines">Nismara Airlines</option>
             <option value="Nismara Racing">Nismara Racing</option>

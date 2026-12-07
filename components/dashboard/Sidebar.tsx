@@ -6,20 +6,22 @@ import {
   LayoutDashboard,
   Briefcase,
   Users,
-  Settings,
   ShieldAlert,
   Search,
   Archive,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
+import type { RecruitmentNavAccess } from "@/lib/recruitmentAuth";
 
 export default function Sidebar({
   role,
+  navAccess,
   className,
   onNavigate,
 }: {
   role?: string;
+  navAccess?: RecruitmentNavAccess;
   className?: string;
   onNavigate?: () => void;
 }) {
@@ -27,6 +29,19 @@ export default function Sidebar({
 
   const isManagerMode = pathname.startsWith("/dashboard/manager");
   const isManagerOrAdmin = role === "manager" || role === "admin";
+  const canAccessPortal = navAccess
+    ? navAccess.canAccessRecruiterPortal
+    : isManagerOrAdmin;
+  const canManageLowongan = navAccess
+    ? navAccess.canManageLowongan
+    : isManagerOrAdmin;
+  const canReviewApplications = navAccess
+    ? navAccess.canReviewApplications
+    : isManagerOrAdmin;
+  const canAccessGeneralAdmin = navAccess
+    ? navAccess.canAccessGeneralAdmin
+    : isManagerOrAdmin;
+  const isStoringOnly = Boolean(navAccess?.isStoringOnly);
 
   const userLinks = [
     { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
@@ -37,35 +52,47 @@ export default function Sidebar({
     },
   ];
 
-  const managerLinks = [
+  const recruiterLinks = [
     {
-      name: "Dashboard Manager",
+      name: isStoringOnly ? "Dashboard Storing" : "Dashboard Manager",
       href: "/dashboard/manager",
       icon: ShieldAlert,
     },
-    {
-      name: "Kelola Lowongan",
-      href: "/dashboard/manager/lowongan",
-      icon: Briefcase,
-    },
-    {
-      name: "Review Pelamar",
-      href: "/dashboard/manager/applications",
-      icon: Users,
-    },
-    {
-      name: "Audit Member",
-      href: "/dashboard/manager/audit",
-      icon: Search,
-    },
-    {
-      name: "Arsip Eks-Member",
-      href: "/dashboard/manager/past-members",
-      icon: Archive,
-    },
+    ...(canManageLowongan
+      ? [
+          {
+            name: "Kelola Lowongan",
+            href: "/dashboard/manager/lowongan",
+            icon: Briefcase,
+          },
+        ]
+      : []),
+    ...(canReviewApplications
+      ? [
+          {
+            name: "Review Pelamar",
+            href: "/dashboard/manager/applications",
+            icon: Users,
+          },
+        ]
+      : []),
+    ...(canAccessGeneralAdmin
+      ? [
+          {
+            name: "Audit Member",
+            href: "/dashboard/manager/audit",
+            icon: Search,
+          },
+          {
+            name: "Arsip Eks-Member",
+            href: "/dashboard/manager/past-members",
+            icon: Archive,
+          },
+        ]
+      : []),
   ];
 
-  const links = isManagerMode && isManagerOrAdmin ? managerLinks : userLinks;
+  const links = isManagerMode && canAccessPortal ? recruiterLinks : userLinks;
 
   return (
     <aside
@@ -113,14 +140,19 @@ export default function Sidebar({
       </nav>
 
       {/* Switcher Mode */}
-      {isManagerOrAdmin && (
+      {canAccessPortal && (
         <div className="border-t border-border p-4">
           <Link
             href={isManagerMode ? "/dashboard" : "/dashboard/manager"}
+            onClick={onNavigate}
             className="flex items-center justify-center gap-2 rounded-md bg-muted px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary border border-border"
           >
             <ShieldAlert className="size-4" />
-            {isManagerMode ? "Ke Mode User" : "Ke Mode Manager"}
+            {isManagerMode
+              ? "Ke Mode User"
+              : isStoringOnly
+                ? "Ke Mode Rekrutmen Storing"
+                : "Ke Mode Manager"}
           </Link>
         </div>
       )}

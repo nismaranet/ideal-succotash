@@ -33,7 +33,7 @@ import {
   formatMatchedByLabel,
   formatPastMemberStatusLabel,
   type PastMemberMatch,
-} from "@/lib/pastMembers";
+} from "@/lib/pastMembersShared";
 
 
 export default function LamaranDetailPage() {
@@ -42,11 +42,11 @@ export default function LamaranDetailPage() {
   const lamaranId = params?.id;
   const { data: session } = useSession();
 
-  const isManager =
-    session?.user?.role === "manager" || session?.user?.role === "admin";
-
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
+
+  const isManager = Boolean(data?.canReview);
+  const canViewPastMembers = Boolean(data?.canViewPastMembers);
 
   // State untuk form edit
   const [answers, setAnswers] = useState<any[]>([]);
@@ -171,7 +171,7 @@ export default function LamaranDetailPage() {
       </div>
 
       {/* Peringatan Riwayat Eks-Member (Khusus Manager/HR) */}
-      {isManager &&
+      {canViewPastMembers &&
         Array.isArray(data.pastMemberMatches) &&
         data.pastMemberMatches.length > 0 && (
           <div className="space-y-3">
@@ -339,7 +339,7 @@ export default function LamaranDetailPage() {
                   >
                     {data.applicant.name}
                   </a>
-                  {isManager && (
+                  {canViewPastMembers && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -352,6 +352,23 @@ export default function LamaranDetailPage() {
                         <Shield className="h-3 w-3 mr-1" />
                         Audit
                       </Link>
+                    </Button>
+                  )}
+                  {isManager && data.lowonganScope === "storing" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-xs bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                      asChild
+                    >
+                      <a
+                        href="https://transport.nismara.web.id/dashboard/storing"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Cek keaktifan Discord ID ${data.applicant.discordId} di Portal Storing`}
+                      >
+                        Cek Keaktifan Storing
+                      </a>
                     </Button>
                   )}
                 </div>

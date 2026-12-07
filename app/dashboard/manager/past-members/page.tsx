@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import clientPromise from "@/lib/mongodb";
 import { serializePastMember } from "@/lib/pastMembers";
+import { getRecruitmentAccess } from "@/lib/recruitmentAuth";
 import PastMembersClient from "./PastMembersClient";
 
 export const metadata = {
@@ -14,11 +15,16 @@ export const revalidate = 0;
 
 export default async function PastMembersPage() {
   const session = await getServerSession(authOptions);
-  if (
-    !session?.user ||
-    (session.user.role !== "manager" && session.user.role !== "admin")
-  ) {
+  if (!session?.user?.discordId) {
     redirect("/dashboard");
+  }
+
+  const access = await getRecruitmentAccess(
+    String(session.user.discordId),
+    session.user.role
+  );
+  if (!access.canAccessGeneralAdmin) {
+    redirect("/dashboard/manager");
   }
 
   const client = await clientPromise;

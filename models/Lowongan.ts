@@ -23,6 +23,7 @@ export interface IFormField {
 export interface ILowongan extends Document {
   title: string;
   slug: string;
+  accessScope: "general" | "storing";
   division: string;
   roleType: string;
   description: string;
@@ -76,6 +77,12 @@ const LowonganSchema = new Schema<ILowongan>(
       required: [true, "Slug wajib diisi"],
       unique: true,
       trim: true,
+    },
+    accessScope: {
+      type: String,
+      enum: ["general", "storing"],
+      default: "general",
+      index: true,
     },
     division: {
       type: String,
