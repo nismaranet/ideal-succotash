@@ -101,7 +101,7 @@ export default function HowWeHire({
             Belum bergabung dengan server kami?
           </p>
           <a
-            href="https://link.nismara.web.id"
+            href="https://link.nismara.web.id/discord"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 h-11 px-8 bg-[#5865F2] hover:bg-[#4752C4] text-white shadow-md hover:shadow-lg hover:-translate-y-0.5 duration-300"

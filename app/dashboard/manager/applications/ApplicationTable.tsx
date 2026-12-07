@@ -18,7 +18,7 @@ import {
   formatMatchedByLabel,
   formatPastMemberStatusLabel,
   type ApplicationPastMemberBadge,
-} from "@/lib/pastMembers";
+} from "@/lib/pastMembersShared";
 
 type ApplicationProps = {
   _id: string;

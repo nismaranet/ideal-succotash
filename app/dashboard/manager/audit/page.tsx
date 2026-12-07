@@ -20,7 +20,7 @@ import {
   formatExitReasonLabel,
   formatPastMemberStatusLabel,
   type SerializedPastMember,
-} from "@/lib/pastMembers";
+} from "@/lib/pastMembersShared";
 
 export default function AuditSearchPage() {
   const [query, setQuery] = useState("");
